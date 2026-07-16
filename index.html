@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Actuator &amp; Micrometer — Spring Boot health + metrics, live</title>
+<meta name="description" content="An interactive Spring Boot Actuator dashboard: /actuator/health aggregating component checks, Micrometer meter types (Counter, Gauge, Timer), and the /actuator/prometheus scrape format — all updating live as you send requests. Runs in your browser." />
+<style>
+  :root{
+    --bg:#07120d; --bg2:#0a1712; --card:#0f2018; --card2:#152a20;
+    --line:#20402f; --ink:#e7f4ec; --mut:#88b39c; --dim:#587a67;
+    --green:#22c55e; --green2:#16a34a; --greenl:#86efac;
+    --red:#fb7185; --amber:#fbbf24; --blue:#60a5fa; --cyan:#22d3ee; --violet:#c084fc;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:radial-gradient(1100px 560px at 82% -10%,#0d3020 0%,var(--bg) 55%);color:var(--ink);
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  a{color:var(--greenl);text-decoration:none} a:hover{text-decoration:underline}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .wrap{max-width:1060px;margin:0 auto;padding:26px 20px 60px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  h1{font-size:24px;margin:0;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+  h1 .k{color:var(--green)}
+  .sub{color:var(--mut);margin:7px 0 0;max-width:760px}
+  .gh{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;font-size:13px;white-space:nowrap}
+  .gh:hover{border-color:var(--green2);text-decoration:none}
+
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
+  .btn{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:9px;padding:9px 13px;cursor:pointer;font:inherit;font-size:13px}
+  .btn:hover{border-color:var(--green2)}
+  .btn.primary{border:0;background:linear-gradient(180deg,var(--green),var(--green2));color:#03140a;font-weight:800}
+  .tog{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mut);cursor:pointer} .tog input{accent-color:var(--green)}
+
+  .tabs{display:flex;gap:8px;margin-top:18px}
+  .tab{border:1px solid var(--line);background:var(--card2);color:var(--mut);border-radius:9px 9px 0 0;padding:9px 16px;cursor:pointer;font-size:12.5px;font-weight:600;font-family:ui-monospace,monospace}
+  .tab.on{color:var(--ink);border-color:var(--green2);border-bottom-color:transparent;background:var(--card)}
+  .pane{display:none} .pane.on{display:block}
+  .panel{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:0 12px 12px 12px;padding:16px}
+
+  .statusbig{font-family:ui-monospace,monospace;font-weight:800;font-size:20px;display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:10px;margin-bottom:12px}
+  .statusbig.up{color:var(--green);background:#0c2a1a;border:1px solid #1c4a33} .statusbig.down{color:var(--red);background:#2a1013;border:1px solid #4d2630}
+  .comp{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;font-family:ui-monospace,monospace;font-size:13px}
+  .comp .dot{width:10px;height:10px;border-radius:50%} .comp .dot.up{background:var(--green)} .comp .dot.down{background:var(--red)}
+  .comp .nm{font-weight:700} .comp .det{color:var(--dim);margin-left:auto;font-size:11.5px}
+  .comp .flip{border:1px solid var(--line);background:var(--card2);color:var(--mut);border-radius:6px;font-size:10.5px;padding:2px 7px;cursor:pointer;margin-left:8px}
+  .comp .flip:hover{color:var(--ink);border-color:var(--green2)}
+
+  .meters{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media(max-width:640px){.meters{grid-template-columns:1fr}}
+  .meter{border:1px solid var(--line);border-radius:11px;padding:13px;background:var(--card2)}
+  .meter .mt{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--violet);font-family:ui-monospace,monospace}
+  .meter .mn{font-family:ui-monospace,monospace;font-size:12.5px;color:var(--mut);margin-top:2px}
+  .meter .mv{font-size:26px;font-weight:800;margin-top:6px} .meter .mu{font-size:12px;color:var(--dim)}
+  .meter .rows{margin-top:8px;font-family:ui-monospace,monospace;font-size:11.5px;color:var(--mut)}
+  .meter .rows b{color:var(--greenl)}
+  .gaugebar{height:8px;background:#0a1a12;border:1px solid var(--line);border-radius:5px;overflow:hidden;margin-top:8px}
+  .gaugebar .fill{height:100%;background:linear-gradient(90deg,var(--green2),var(--green));transition:width .4s}
+  .hist{display:flex;align-items:flex-end;gap:3px;height:44px;margin-top:8px}
+  .hist .b{flex:1;background:var(--cyan);border-radius:2px 2px 0 0;min-height:2px;transition:height .3s}
+
+  pre{background:#060f0a;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;margin:0;white-space:pre-wrap}
+  .cm{color:var(--dim)} .mk{color:var(--greenl)} .nu{color:var(--amber)}
+  .tips{margin-top:16px;background:#081510;border:1px solid var(--line);border-radius:12px;padding:13px 15px;color:var(--mut);font-size:13px;line-height:1.6}
+  .tips b{color:var(--ink)}
+  footer{margin-top:34px;color:var(--dim);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1><span class="k">📈</span> Actuator &amp; Micrometer</h1>
+      <p class="sub">A live <b>Spring Boot Actuator</b> dashboard. <code>/actuator/health</code> aggregates component checks; <b>Micrometer</b> meters (<b>Counter</b>, <b>Gauge</b>, <b>Timer</b>) update as you send traffic; and <code>/actuator/prometheus</code> shows the exact scrape format a monitoring stack reads.</p>
+    </div>
+    <a class="gh" id="ghlink" href="https://github.com/dev48v/actuator-metrics" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
+  </header>
+
+  <div class="controls">
+    <button class="btn primary" id="req">▶ send HTTP request</button>
+    <label class="tog"><input type="checkbox" id="auto"> auto traffic</label>
+    <button class="btn" id="reset">reset</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-t="health">/actuator/health</button>
+    <button class="tab" data-t="metrics">Micrometer meters</button>
+    <button class="tab" data-t="prom">/actuator/prometheus</button>
+  </div>
+
+  <div class="pane on" id="health">
+    <div class="panel">
+      <div id="statusbig" class="statusbig up">● UP</div>
+      <div id="comps"></div>
+      <pre id="healthjson" style="margin-top:12px"></pre>
+    </div>
+  </div>
+
+  <div class="pane" id="metrics">
+    <div class="panel">
+      <div class="meters" id="meters"></div>
+    </div>
+  </div>
+
+  <div class="pane" id="prom">
+    <div class="panel"><pre id="promtext"></pre></div>
+  </div>
+
+  <div class="tips">
+    <b>Try this:</b> hit <b>send request</b> a few times — the <code>Counter</code> <code>http.server.requests</code> climbs, the <code>Timer</code> records each latency (count / mean / max / p95 + a histogram), and the <code>Gauge</code> <code>jvm.memory.used</code> wobbles on its own (gauges sample a live value). Flip the <b>db</b> component <b>DOWN</b> on the health tab and the aggregate <code>/actuator/health</code> turns <b>DOWN</b> — because health rolls up to its <b>worst</b> component (that's what a load balancer's readiness probe reads). The Prometheus tab shows the same numbers in scrape format.
+  </div>
+  <footer>A teaching model of Spring Boot Actuator + Micrometer. Meter types, health aggregation, and Prometheus exposition match the real endpoints; values simulated. MIT.</footer>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+let comps={ db:true, diskSpace:true, ping:true, redis:true };
+let reqCount=0, timerSum=0, timerMax=0, samples=[], status2xx=0, status5xx=0, autoT=null;
+let memBase=312, mem=312, cpu=0.14;
+
+function health(){
+  const up = Object.values(comps).every(Boolean);
+  return { status: up?"UP":"DOWN", components:{
+    db:{status:comps.db?"UP":"DOWN", details:{database:"PostgreSQL", validationQuery:"isValid()"}},
+    diskSpace:{status:comps.diskSpace?"UP":"DOWN", details:{free:"48.2 GB", threshold:"10 MB"}},
+    ping:{status:comps.ping?"UP":"DOWN"},
+    redis:{status:comps.redis?"UP":"DOWN", details:{version:"7.2.4"}},
+  }};
+}
+function renderHealth(){
+  const h=health();
+  const sb=$("#statusbig"); sb.className="statusbig "+(h.status==="UP"?"up":"down"); sb.textContent="● "+h.status;
+  $("#comps").innerHTML=Object.entries(h.components).map(([k,v])=>`<div class="comp"><span class="dot ${v.status==='UP'?'up':'down'}"></span><span class="nm">${k}</span><span class="det">${v.status}</span><button class="flip" data-c="${k}">flip</button></div>`).join("");
+  $("#healthjson").innerHTML=syntax(JSON.stringify(h,null,2));
+}
+function pct(arr,p){ if(!arr.length)return 0; const s=[...arr].sort((a,b)=>a-b); return s[Math.min(s.length-1,Math.floor(p*s.length))]; }
+function renderMeters(){
+  const mean = reqCount? (timerSum/reqCount) : 0; const p95=pct(samples,0.95);
+  const memPct=Math.round(mem/1024*100);
+  const buckets=new Array(10).fill(0); samples.forEach(v=>{ const i=Math.min(9,Math.floor(v/25)); buckets[i]++; });
+  const maxB=Math.max(1,...buckets);
+  $("#meters").innerHTML=`
+    <div class="meter"><div class="mt">Counter</div><div class="mn">http.server.requests</div><div class="mv">${reqCount}</div><div class="mu">total requests · 2xx ${status2xx} · 5xx ${status5xx}</div></div>
+    <div class="meter"><div class="mt">Gauge</div><div class="mn">jvm.memory.used</div><div class="mv">${mem} <span class="mu">MB / 1024</span></div><div class="gaugebar"><div class="fill" style="width:${memPct}%"></div></div><div class="rows">cpu.usage <b>${cpu.toFixed(2)}</b> · live sample, can go up or down</div></div>
+    <div class="meter"><div class="mt">Timer</div><div class="mn">http.server.requests (latency)</div><div class="mv">${mean.toFixed(0)}<span class="mu">ms mean</span></div><div class="rows">count <b>${reqCount}</b> · max <b>${timerMax}ms</b> · p95 <b>${p95}ms</b></div><div class="hist">${buckets.map(b=>`<div class="b" style="height:${Math.round(b/maxB*100)}%"></div>`).join("")}</div></div>
+    <div class="meter"><div class="mt">DistributionSummary</div><div class="mn">http.response.size</div><div class="mv">${(reqCount*1.8).toFixed(1)}<span class="mu">KB total</span></div><div class="rows">count <b>${reqCount}</b> · mean <b>1.8 KB</b> · records event magnitudes (not time)</div></div>`;
+}
+function renderProm(){
+  const mean = reqCount?(timerSum/reqCount/1000):0;
+  const t=`<span class="cm"># HELP http_server_requests_seconds  </span>
+<span class="cm"># TYPE http_server_requests_seconds summary</span>
+<span class="mk">http_server_requests_seconds_count</span>{method="GET",status="200",uri="/api/orders"} <span class="nu">${status2xx}</span>
+<span class="mk">http_server_requests_seconds_sum</span>{method="GET",status="200",uri="/api/orders"} <span class="nu">${(timerSum/1000).toFixed(3)}</span>
+<span class="mk">http_server_requests_seconds_max</span>{method="GET",uri="/api/orders"} <span class="nu">${(timerMax/1000).toFixed(3)}</span>
+<span class="cm"># TYPE jvm_memory_used_bytes gauge</span>
+<span class="mk">jvm_memory_used_bytes</span>{area="heap",id="G1 Eden Space"} <span class="nu">${(mem*1048576).toLocaleString()}</span>
+<span class="cm"># TYPE system_cpu_usage gauge</span>
+<span class="mk">system_cpu_usage</span> <span class="nu">${cpu.toFixed(4)}</span>
+<span class="cm"># TYPE application_ready_time_seconds gauge</span>
+<span class="mk">application_ready_time_seconds</span>{main="OrderApplication"} <span class="nu">3.482</span>`;
+  $("#promtext").innerHTML=t;
+}
+function syntax(j){ return j.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"(\w+)":/g,'<span class="mk">"$1"</span>:').replace(/: "(UP|DOWN|[^"]*)"/g,(m,v)=>': <span style="color:'+(v==='UP'?'var(--green)':v==='DOWN'?'var(--red)':'var(--amber)')+'">"'+v+'"</span>'); }
+function renderAll(){ renderHealth(); renderMeters(); renderProm(); }
+
+function sendReq(){
+  const fail = !comps.db && Math.random()<0.5; // db down → some 500s
+  const latency = Math.round(15 + Math.random()*185 + (fail?120:0));
+  reqCount++; timerSum+=latency; timerMax=Math.max(timerMax,latency); samples.push(latency); if(samples.length>200)samples.shift();
+  if(fail) status5xx++; else status2xx++;
+  renderMeters(); renderProm();
+}
+function tick(){ mem = Math.max(180, Math.min(980, mem + (Math.random()*60-28))); cpu = Math.max(0.02, Math.min(0.95, cpu + (Math.random()*0.1-0.05))); renderMeters(); renderProm(); }
+function reset(){ comps={db:true,diskSpace:true,ping:true,redis:true}; reqCount=timerSum=timerMax=status2xx=status5xx=0; samples=[]; mem=memBase; cpu=0.14; renderAll(); }
+
+$("#comps").onclick=e=>{ const b=e.target.closest(".flip"); if(!b)return; comps[b.dataset.c]=!comps[b.dataset.c]; renderHealth(); };
+$("#req").onclick=sendReq; $("#reset").onclick=reset;
+$("#auto").onchange=e=>{ if(e.target.checked) autoT=setInterval(sendReq,600); else { clearInterval(autoT); autoT=null; } };
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on")); document.querySelectorAll(".pane").forEach(x=>x.classList.remove("on")); t.classList.add("on"); $("#"+t.dataset.t).classList.add("on"); });
+setInterval(tick,1600);
+document.getElementById("ghlink").href="https://github.com/dev48v/actuator-metrics";
+renderAll();
+</script>
+</body>
+</html>
